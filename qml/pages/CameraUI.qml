@@ -31,7 +31,7 @@ Page {
 
     OrientationSensor {
         id: orientationSensor
-        active: true
+        active: Qt.application.active
 
         onReadingChanged: {
             if (reading.orientation >= OrientationReading.TopUp
@@ -62,15 +62,16 @@ Page {
     PositionSource {
         id: positionSource
 
-        active: settings.global.locationMetadata
+        readonly property bool _enabled: settings.global.locationMetadata && Qt.application.active
+        active: _enabled
 
         onActiveChanged: {
             // PositionSource is activated a moment after initialization
             // regardless "active" property assignment. It looks like Qt bug.
             // Code below workaround it.
             console.log("positionSource.active: " + positionSource.active)
-            if (positionSource.active != settings.global.locationMetadata) {
-                if (settings.global.locationMetadata) {
+            if (positionSource.active != _enabled) {
+                if (_enabled) {
                     start();
                 } else {
                     stop();
@@ -142,7 +143,8 @@ Page {
         id: camera
 
         cameraState: page._completed
-                     && !page._cameraReload ? Camera.ActiveState : Camera.UnloadedState
+                     && !page._cameraReload
+                     && Qt.application.active ? Camera.ActiveState : Camera.UnloadedState
 
         imageProcessing.colorFilter: CameraImageProcessing.ColorFilterNone
         imageProcessing.denoisingLevel: 1
@@ -350,43 +352,33 @@ Page {
         }
 
 
-        RoundButton {
-            id: teleLense
-            image: camera.deviceId == "1" ? "../pics/icon-m-tele-lense-active.png" : "../pics/icon-m-tele-lense.png"
-            size: Theme.itemSizeSmall
-            icon.anchors.margins: Theme.paddingSmall
-            onClicked: if (settings.global.cameraId != "1") { switchCamera("1")}
-            anchors.right: btnCapture.left
-            anchors.rightMargin: Theme.paddingLarge * 1.337
-            anchors.bottom: wideLense.top
-            anchors.bottomMargin: Theme.paddingSmall
-            rotation: page.controlsRotation
-            visible: checkIfCamExists("1") && (camera.videoRecorder.recorderStatus !== CameraRecorder.RecordingStatus) && settings.global.cameraCount > 3 && settings.global.enableWideCameraButtons
-        }
-        RoundButton {
-            id: wideLense
-            image: camera.deviceId == "0" ? "../pics/icon-m-wide-lense-active.png" : "../pics/icon-m-wide-lense.png"
-            size: Theme.itemSizeSmall
-            icon.anchors.margins: Theme.paddingSmall
-            onClicked: if (settings.global.cameraId != "0") { switchCamera("0")}
+        Column {
+            id: colLenses
             anchors.right: btnCapture.left
             anchors.rightMargin: Theme.paddingLarge * 1.337
             anchors.verticalCenter: btnCapture.verticalCenter
-            rotation: page.controlsRotation
-            visible: checkIfCamExists("0") && (camera.videoRecorder.recorderStatus !== CameraRecorder.RecordingStatus) && settings.global.cameraCount > 3 && settings.global.enableWideCameraButtons
-        }
-        RoundButton {
-            id: uwideLense
-            image: camera.deviceId == "2" ? "../pics/icon-m-uwide-lense-active.png" : "../pics/icon-m-uwide-lense.png"
-            size: Theme.itemSizeSmall
-            icon.anchors.margins: Theme.paddingSmall
-            onClicked: if (settings.global.cameraId != "2") { switchCamera("2")}
-            anchors.right: btnCapture.left
-            anchors.rightMargin: Theme.paddingLarge * 1.337
-            anchors.top: wideLense.bottom
-            anchors.topMargin: Theme.paddingSmall
-            rotation: page.controlsRotation
-            visible: checkIfCamExists("2") && (camera.videoRecorder.recorderStatus !== CameraRecorder.RecordingStatus) && settings.global.cameraCount > 3 && settings.global.enableWideCameraButtons
+            spacing: Theme.paddingSmall
+            visible: (camera.videoRecorder.recorderStatus !== CameraRecorder.RecordingStatus) && settings.enabledCameras.length > 1 && settings.global.enableWideCameraButtons
+
+            Repeater {
+                model: settings.enabledCameras
+
+                RoundButton {
+                    image: lensIcon(modelData)
+                    size: Theme.itemSizeSmall
+                    icon.anchors.margins: Theme.paddingSmall
+                    onClicked: if (settings.global.cameraId != modelData) { switchCamera(modelData)}
+                    rotation: page.controlsRotation
+
+                    Label {
+                        anchors.centerIn: parent
+                        visible: parent.image === ""
+                        text: modelData
+                        color: camera.deviceId == modelData ? Theme.highlightColor : Theme.lightPrimaryColor
+                        font.pixelSize: Theme.fontSizeLarge
+                    }
+                }
+            }
         }
 
 
@@ -436,7 +428,7 @@ Page {
             anchors.horizontalCenterOffset: {
                 if ((_orientation === OrientationReading.TopUp)
                         || (_orientation === OrientationReading.TopDown))
-                    return -(btnCapture.width + height + teleLense.height)
+                    return -(btnCapture.width + height + Theme.itemSizeSmall)
                 else
                     return 0
             }
@@ -688,7 +680,8 @@ Page {
 
         onActiveFocusChanged: {
             if (!window.activeFocus) {
-                camera.stop()
+                if (Qt.application.active)
+                    camera.stop()
             } else {
                 if (pageStack.depth === 1)
                     camera.start()
@@ -1027,14 +1020,17 @@ Page {
         tmrDelayedStart.start()
     }
 
-    function checkIfCamExists(camId) {
-        console.log("Check if cam exists: ", camId, settings.enabledCameras.length)
-        var found = false;
-        for(var i = 0; i < settings.enabledCameras.length; i++) {
-            if(settings.enabledCameras[i] === camId)
-                found = true;
+    function lensIcon(camId) {
+        var active = camera.deviceId == camId ? "-active" : ""
+        switch (camId) {
+        case "0":
+            return "../pics/icon-m-wide-lense" + active + ".png"
+        case "1":
+            return "../pics/icon-m-tele-lense" + active + ".png"
+        case "2":
+            return "../pics/icon-m-uwide-lense" + active + ".png"
         }
-        return found
+        return ""
     }
 
     function switchToNextCamera() {

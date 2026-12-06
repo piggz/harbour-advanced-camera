@@ -73,11 +73,12 @@ Item {
 
     function calculateEnabledCameras()
     {
-        settings.enabledCameras = []
+        var cameras = []
         for (var i = 0; i < globalSettings.cameraCount; ++i) {
             if (settings.global.disabledCameras.indexOf("[" + QtMultimedia.availableCameras[i].deviceId + "]") == -1) {
-                settings.enabledCameras.push(QtMultimedia.availableCameras[i].deviceId)
+                cameras.push(QtMultimedia.availableCameras[i].deviceId)
             }
         }
+        settings.enabledCameras = cameras
     }
 }
